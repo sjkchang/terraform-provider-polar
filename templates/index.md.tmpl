@@ -27,6 +27,17 @@ provider "polar" {
 }
 ```
 
+## API Version
+
+Polar's API is dated (e.g. `2026-10`). A request without the `Polar-Version` header gets Polar's default version, which changes on a fixed date and may bring breaking changes. The provider sends `Polar-Version` with every request: `2026-10` by default. To use another version, set `api_version` or the `POLAR_API_VERSION` environment variable:
+
+```terraform
+provider "polar" {
+  server      = "production"
+  api_version = "2026-10"
+}
+```
+
 ## Resources
 
 The provider includes the following resources, listed in typical order of use:
