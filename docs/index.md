@@ -35,6 +35,17 @@ provider "polar" {
 }
 ```
 
+## API Version
+
+Polar's API is dated (e.g. `2026-10`). A request without the `Polar-Version` header gets Polar's default version, which changes on a fixed date and may bring breaking changes. The provider sends `Polar-Version` with every request: `2026-10` by default. To use another version, set `api_version` or the `POLAR_API_VERSION` environment variable:
+
+```terraform
+provider "polar" {
+  server      = "production"
+  api_version = "2026-10"
+}
+```
+
 ## Resources
 
 The provider includes the following resources, listed in typical order of use:
@@ -128,4 +139,5 @@ Because both modules share the same source, the configuration is identical by co
 ### Optional
 
 - `access_token` (String, Sensitive) Polar organization access token. Can also be set with the `POLAR_ACCESS_TOKEN` environment variable.
+- `api_version` (String) The Polar API version sent in the `Polar-Version` header of every request, e.g. `2026-10`. Defaults to `2026-10`. Can also be set with the `POLAR_API_VERSION` environment variable.
 - `server` (String) The Polar environment to use. Must be `production` or `sandbox`. Can also be set with the `POLAR_SERVER` environment variable.
