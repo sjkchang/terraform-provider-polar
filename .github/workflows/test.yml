@@ -15,14 +15,6 @@ on:
 permissions:
   contents: read
 
-# Serialize all acceptance tests against the sandbox org. The Polar sandbox
-# is a shared resource — parallel test suites create/delete the same resource
-# types and interfere with each other. Rate limits also mean parallelism
-# doesn't improve throughput. Queued runs wait instead of being cancelled.
-concurrency:
-  group: polar-sandbox-tests
-  cancel-in-progress: false
-
 jobs:
   # Ensure project builds before running testing matrix
   build:
@@ -116,6 +108,10 @@ jobs:
     name: 'Acceptance Tests: Terraform ${{ matrix.terraform }}'
     needs: [build, sandbox-access]
     runs-on: ubuntu-latest
+    # Only live tests share the sandbox. Keep pending matrix jobs in the queue.
+    concurrency:
+      group: polar-sandbox-tests
+      queue: max
     timeout-minutes: 15
     env:
       POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
