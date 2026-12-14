@@ -73,8 +73,11 @@ func TestConfigureAPIVersion(t *testing.T) {
 			tr := &versionTransport{}
 			http.DefaultTransport = tr
 			t.Cleanup(func() { http.DefaultTransport = original })
-			client := resp.ResourceData.(*PolarProviderData).Client
-			_, _ = client.Organizations.Get(ctx, "org-1")
+			data, ok := resp.ResourceData.(*PolarProviderData)
+			if !ok {
+				t.Fatalf("unexpected provider data type %T", resp.ResourceData)
+			}
+			_, _ = data.Client.Organizations.Get(ctx, "org-1")
 			if tr.version != tc.want {
 				t.Fatalf("Polar-Version = %q, want %q", tr.version, tc.want)
 			}
