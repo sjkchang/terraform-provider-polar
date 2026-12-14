@@ -4,10 +4,7 @@ resource "polar_organization" "main" {
   website = "https://example.com"
 
   feature_settings = {
-    issue_funding_enabled      = false
-    seat_based_pricing_enabled = false
-    revops_enabled             = false
-    wallets_enabled            = false
+    member_model_enabled = true
   }
 
   subscription_settings = {
