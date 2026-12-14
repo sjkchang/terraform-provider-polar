@@ -72,7 +72,9 @@ func buildProductCreateRequest(ctx context.Context, data *ProductResourceModel) 
 			recurring.TrialIntervalCount = &tic
 		}
 
-		if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
+		if !data.MetadataJSON.IsNull() && !data.MetadataJSON.IsUnknown() {
+			recurring.Metadata = productMetadataFromJSON[components.ProductCreateRecurringMetadata](data.MetadataJSON, &diags)
+		} else if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
 			m, d := metadataToCreateSDK(ctx, data.Metadata, components.CreateProductCreateRecurringMetadataStr)
 			diags.Append(d...)
 			if diags.HasError() {
@@ -100,7 +102,9 @@ func buildProductCreateRequest(ctx context.Context, data *ProductResourceModel) 
 		Medias:      medias,
 	}
 
-	if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
+	if !data.MetadataJSON.IsNull() && !data.MetadataJSON.IsUnknown() {
+		oneTime.Metadata = productMetadataFromJSON[components.ProductCreateOneTimeMetadata](data.MetadataJSON, &diags)
+	} else if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
 		m, d := metadataToCreateSDK(ctx, data.Metadata, components.CreateProductCreateOneTimeMetadataStr)
 		diags.Append(d...)
 		if diags.HasError() {
@@ -141,7 +145,9 @@ func buildProductUpdateRequest(ctx context.Context, data *ProductResourceModel, 
 	}
 	update.Prices = prices
 
-	if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
+	if !data.MetadataJSON.IsNull() && !data.MetadataJSON.IsUnknown() {
+		update.Metadata = productMetadataFromJSON[components.ProductUpdateMetadata](data.MetadataJSON, &diags)
+	} else if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
 		m, d := metadataToCreateSDK(ctx, data.Metadata, components.CreateProductUpdateMetadataStr)
 		diags.Append(d...)
 		if diags.HasError() {
@@ -202,6 +208,8 @@ func mapProductResponseToState(ctx context.Context, product *components.Product,
 	// Map prices
 	data.Prices = sdkPricesToModel(product.Prices, diags)
 
+	// Expose both representations, including on import.
+	data.MetadataJSON = productMetadataJSON(product.Metadata, data.MetadataJSON, diags)
 	// Map metadata
 	data.Metadata = sdkMetadataToMap(ctx, product.Metadata, func(v components.MetadataOutputType) metadataFields {
 		return metadataFields{Str: v.Str, Integer: v.Integer, Number: v.Number, Boolean: v.Boolean}

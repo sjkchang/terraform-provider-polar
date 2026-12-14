@@ -64,15 +64,24 @@ resource "polar_product" "donation" {
 
 # Usage-based subscription with metered pricing
 resource "polar_product" "api_access" {
-  name               = "API Access"
-  description        = "Pay per API call."
-  recurring_interval = "month"
+  name                     = "API Access"
+  description              = "Pay per API call."
+  recurring_interval       = "month"
+  recurring_interval_count = 1
+  visibility               = "private"
+
+  metadata_json = jsonencode({
+    tier             = "usage"
+    monthly_cap      = 50000
+    included_enabled = true
+  })
 
   prices = [{
-    amount_type = "metered_unit"
-    meter_id    = polar_meter.api_calls.id
-    unit_amount = "0.01"
-    cap_amount  = 50000
+    amount_type  = "metered_unit"
+    meter_id     = polar_meter.api_calls.id
+    unit_amount  = "0.01"
+    cap_amount   = 50000
+    tax_behavior = "exclusive"
   }]
 }
 
@@ -109,6 +118,7 @@ resource "polar_product" "pro_with_benefits" {
 - `is_archived` (Boolean) Whether the product is archived. Defaults to `false`. Set to `true` to archive a product while keeping it in Terraform state.
 - `medias` (List of String) List of media file IDs attached to the product.
 - `metadata` (Map of String) Key-value metadata.
+- `metadata_json` (String) Metadata as a JSON object with string, integer, number, or boolean values. Mutually exclusive with `metadata`. Integer values retain int64 precision. Import uses this representation.
 - `recurring_interval` (String) The billing interval for recurring products. Must be one of: `month`, `year`, `week`, `day`. Omit for one-time products. Changing this forces a new resource (the existing product is archived, not deleted).
 - `recurring_interval_count` (Number) Number of billing intervals between charges. Omit to preserve the API default. Changing this replaces the product.
 - `trial_interval` (String) The interval unit for the trial period. Must be `day`, `week`, `month`, or `year`. Only applicable to recurring products.

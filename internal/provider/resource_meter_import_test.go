@@ -80,7 +80,7 @@ func TestMeterResource_importRefreshPreservesUsageCentsAndUnknownMetadata(t *tes
 	const body = `{"id":"11111111-1111-4111-8111-111111111111","created_at":"2026-10-13T00:00:00Z","modified_at":null,"name":"Usage cents","organization_id":"22222222-2222-4222-8222-222222222222","filter":{"conjunction":"and","clauses":[{"property":"name","operator":"eq","value":"usage_cents"}]},"aggregation":{"func":"sum","property":"cents"},"metadata":{"future_annotation":"retained-as-string","numeric_text":"00123"},"archived_at":null}`
 	var reads, archives, forbidden atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.Header.Get("Polar-Version") != defaultAPIVersion || req.URL.Path != "/v1/meters/"+meterID || req.Header.Get("Authorization") != "Bearer fake-token" {
+		if req.Header.Get("Polar-Version") != "2026-10" || req.URL.Path != "/v1/meters/"+meterID || req.Header.Get("Authorization") != "Bearer fake-token" {
 			forbidden.Add(1)
 			t.Errorf("unexpected meter request: %s %s", req.Method, req.URL.Path)
 			http.Error(w, "unexpected request", http.StatusBadRequest)
@@ -114,6 +114,7 @@ func TestMeterResource_importRefreshPreservesUsageCentsAndUnknownMetadata(t *tes
 provider "polar" {
   access_token = "fake-token"
   server       = "sandbox"
+  api_version  = "2026-10"
 }
 resource "polar_meter" "adopted" {
   name = "Usage cents"
