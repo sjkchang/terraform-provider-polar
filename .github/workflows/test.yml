@@ -1,15 +1,8 @@
 # Terraform Provider testing workflow.
 name: Tests
 
-# This GitHub action runs your tests for each pull request and push.
-# Optionally, you can turn it on using a schedule for regular testing.
-on:
-  pull_request:
-    paths-ignore:
-      - 'README.md'
-  push:
-    paths-ignore:
-      - 'README.md'
+# Keep required Build and generate checks available on documentation PRs.
+on: [pull_request, push]
 
 # Testing only needs permissions to read the repository contents.
 permissions:
@@ -19,10 +12,29 @@ jobs:
   # Ensure project builds before running testing matrix
   build:
     name: Build
+    outputs:
+      docs_only: ${{ steps.changes.outputs.docs_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Detect documentation-only changes
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          # A new branch push has no previous SHA. Compare its changes to main.
+          if [[ "$BASE" =~ ^0+$ && "$GITHUB_REF_TYPE" == branch ]]; then
+            BASE=$(git merge-base "origin/$DEFAULT_BRANCH" HEAD || true)
+          fi
+          # Run tests when the base is unavailable or the comparison fails.
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null &&
+             git diff --quiet "$BASE" HEAD -- . ':!*.md' ':!templates/*.md.tmpl' ':!examples/*.tf'; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
@@ -52,8 +64,9 @@ jobs:
           git diff --compact-summary --exit-code || \
             (echo; echo "Unexpected difference in directories after code generation. Run 'make generate' command and commit."; exit 1)
 
-  # Offline acceptance scenarios always run and never need Polar credentials.
+  # Offline acceptance scenarios never need Polar credentials.
   offline:
+    if: needs.build.outputs.docs_only != 'true'
     name: 'Offline Tests: Terraform ${{ matrix.terraform }}'
     needs: build
     runs-on: ubuntu-latest
@@ -88,6 +101,8 @@ jobs:
   # Run acceptance tests in a matrix with Terraform CLI versions.
   # Skipped when secrets are unavailable (e.g. Dependabot PRs).
   sandbox-access:
+    needs: build
+    if: needs.build.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     outputs:
       available: ${{ steps.check.outputs.available }}
