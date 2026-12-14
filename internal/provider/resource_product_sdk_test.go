@@ -248,3 +248,37 @@ func TestProductVisibilityRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestArchivedPricesExcluded(t *testing.T) {
+	prices := []components.Prices{{ProductPrice: &components.ProductPrice{ProductPriceFixed: &components.ProductPriceFixed{ID: "old", IsArchived: true}}}}
+	var diags diag.Diagnostics
+	if got := sdkPricesToModel(prices, &diags); len(got) != 0 || diags.HasError() {
+		t.Error("archived price leaked into state")
+	}
+	if got := extractExistingPrices(prices); len(got) != 0 {
+		t.Error("archived price eligible for reuse")
+	}
+}
+
+func TestFreeTaxAndRecurringCount(t *testing.T) {
+	free := nullPriceModel("free", types.StringNull())
+	free.TaxBehavior = types.StringValue("location")
+	for _, count := range []types.Int64{types.Int64Unknown(), types.Int64Value(3)} {
+		model := ProductResourceModel{RecurringInterval: types.StringValue("month"), RecurringIntervalCount: count, Prices: []PriceModel{free}}
+		created, diags := buildProductCreateRequest(t.Context(), &model)
+		if diags.HasError() {
+			t.Fatal(diags)
+		}
+		rec := created.ProductCreateRecurring
+		if count.IsUnknown() && rec.RecurringIntervalCount != nil || !count.IsUnknown() && (rec.RecurringIntervalCount == nil || *rec.RecurringIntervalCount != 3) {
+			t.Fatalf("unexpected count for %s", count)
+		}
+		fixed := rec.Prices[0].ProductPriceFixedCreate
+		if fixed == nil || fixed.TaxBehavior == nil || *fixed.TaxBehavior != "location" || fixed.PriceAmount != 0 {
+			t.Fatal("expected free fixed price with location tax")
+		}
+	}
+	if _, d := pricesToUpdateSDK(nil, []components.Prices{{}}); !d.HasError() {
+		t.Fatal("unrecognized price must block updates")
+	}
+}

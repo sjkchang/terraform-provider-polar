@@ -51,6 +51,7 @@ func buildProductCreateRequest(ctx context.Context, data *ProductResourceModel) 
 		}
 
 		recurring := components.ProductCreateRecurring{
+
 			Name:              name,
 			Description:       description,
 			Prices:            prices,
@@ -59,6 +60,9 @@ func buildProductCreateRequest(ctx context.Context, data *ProductResourceModel) 
 			Medias:            medias,
 		}
 
+		if !data.RecurringIntervalCount.IsUnknown() {
+			recurring.RecurringIntervalCount = data.RecurringIntervalCount.ValueInt64Pointer()
+		}
 		if !data.TrialInterval.IsNull() {
 			ti := components.TrialInterval(data.TrialInterval.ValueString())
 			recurring.TrialInterval = &ti
@@ -68,7 +72,9 @@ func buildProductCreateRequest(ctx context.Context, data *ProductResourceModel) 
 			recurring.TrialIntervalCount = &tic
 		}
 
-		if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
+		if !data.MetadataJSON.IsNull() && !data.MetadataJSON.IsUnknown() {
+			recurring.Metadata = productMetadataFromJSON[components.ProductCreateRecurringMetadata](data.MetadataJSON, &diags)
+		} else if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
 			m, d := metadataToCreateSDK(ctx, data.Metadata, components.CreateProductCreateRecurringMetadataStr)
 			diags.Append(d...)
 			if diags.HasError() {
@@ -96,7 +102,9 @@ func buildProductCreateRequest(ctx context.Context, data *ProductResourceModel) 
 		Medias:      medias,
 	}
 
-	if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
+	if !data.MetadataJSON.IsNull() && !data.MetadataJSON.IsUnknown() {
+		oneTime.Metadata = productMetadataFromJSON[components.ProductCreateOneTimeMetadata](data.MetadataJSON, &diags)
+	} else if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
 		m, d := metadataToCreateSDK(ctx, data.Metadata, components.CreateProductCreateOneTimeMetadataStr)
 		diags.Append(d...)
 		if diags.HasError() {
@@ -137,7 +145,9 @@ func buildProductUpdateRequest(ctx context.Context, data *ProductResourceModel, 
 	}
 	update.Prices = prices
 
-	if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
+	if !data.MetadataJSON.IsNull() && !data.MetadataJSON.IsUnknown() {
+		update.Metadata = productMetadataFromJSON[components.ProductUpdateMetadata](data.MetadataJSON, &diags)
+	} else if !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
 		m, d := metadataToCreateSDK(ctx, data.Metadata, components.CreateProductUpdateMetadataStr)
 		diags.Append(d...)
 		if diags.HasError() {
@@ -179,6 +189,7 @@ func mapProductResponseToState(ctx context.Context, product *components.Product,
 	data.Name = types.StringValue(product.Name)
 	data.IsArchived = types.BoolValue(product.IsArchived)
 	data.Visibility = types.StringValue(string(product.Visibility))
+	data.RecurringIntervalCount = optionalInt64Value(product.RecurringIntervalCount)
 	data.Description = optionalStringValue(product.Description)
 
 	if product.RecurringInterval != nil {
@@ -197,6 +208,8 @@ func mapProductResponseToState(ctx context.Context, product *components.Product,
 	// Map prices
 	data.Prices = sdkPricesToModel(product.Prices, diags)
 
+	// Expose both representations, including on import.
+	data.MetadataJSON = productMetadataJSON(product.Metadata, data.MetadataJSON, diags)
 	// Map metadata
 	data.Metadata = sdkMetadataToMap(ctx, product.Metadata, func(v components.MetadataOutputType) metadataFields {
 		return metadataFields{Str: v.Str, Integer: v.Integer, Number: v.Number, Boolean: v.Boolean}
@@ -244,17 +257,19 @@ func optionalCurrency(p PriceModel) *components.PresentmentCurrency {
 func buildFixedPriceCreate(p PriceModel) components.ProductPriceFixedCreate {
 	// Polar represents free prices as fixed prices of zero.
 	if p.AmountType.ValueString() == "free" {
-		return components.ProductPriceFixedCreate{PriceAmount: 0}
+		return components.ProductPriceFixedCreate{PriceAmount: 0, TaxBehavior: optionalTaxBehavior(p)}
 	}
 	return components.ProductPriceFixedCreate{
 		PriceAmount:   p.PriceAmount.ValueInt64(),
 		PriceCurrency: optionalCurrency(p),
+		TaxBehavior:   optionalTaxBehavior(p),
 	}
 }
 
 func buildCustomPriceCreate(p PriceModel) components.ProductPriceCustomCreate {
 	create := components.ProductPriceCustomCreate{
 		PriceCurrency: optionalCurrency(p),
+		TaxBehavior:   optionalTaxBehavior(p),
 	}
 	if !p.MinimumAmount.IsNull() {
 		v := p.MinimumAmount.ValueInt64()
@@ -276,6 +291,7 @@ func buildMeteredUnitPriceCreate(p PriceModel) components.ProductPriceMeteredUni
 		MeterID:       p.MeterID.ValueString(),
 		UnitAmount:    components.CreateUnitAmountStr(p.UnitAmount.ValueString()),
 		PriceCurrency: optionalCurrency(p),
+		TaxBehavior:   optionalTaxBehavior(p),
 	}
 	if !p.CapAmount.IsNull() {
 		v := p.CapAmount.ValueInt64()
@@ -299,6 +315,7 @@ func buildSeatBasedPriceCreate(p PriceModel) components.ProductPriceSeatBasedCre
 	}
 	return components.ProductPriceSeatBasedCreate{
 		PriceCurrency: optionalCurrency(p),
+		TaxBehavior:   optionalTaxBehavior(p),
 		SeatTiers:     components.ProductPriceSeatTiersInput{Tiers: tiers},
 	}
 }
@@ -360,6 +377,9 @@ type existingPrice struct {
 func extractExistingPrices(apiPrices []components.Prices) []*existingPrice {
 	var result []*existingPrice
 	for _, p := range apiPrices {
+		if priceArchived(p.ProductPrice) {
+			continue
+		}
 		if p.ProductPrice == nil {
 			continue
 		}
@@ -387,6 +407,12 @@ func extractExistingPrices(apiPrices []components.Prices) []*existingPrice {
 
 // pricesMatch compares the user-specified fields of two price models.
 func pricesMatch(planned, existing PriceModel) bool {
+	if !planned.TaxBehavior.IsNull() && !planned.TaxBehavior.IsUnknown() && !planned.TaxBehavior.Equal(existing.TaxBehavior) {
+		return false
+	}
+	if !planned.PriceCurrency.IsNull() && !planned.PriceCurrency.IsUnknown() && !planned.PriceCurrency.Equal(existing.PriceCurrency) {
+		return false
+	}
 	if planned.AmountType.ValueString() == "free" && existing.AmountType.ValueString() == "fixed" {
 		return existing.PriceAmount.Equal(types.Int64Value(0))
 	}
@@ -395,14 +421,7 @@ func pricesMatch(planned, existing PriceModel) bool {
 	}
 	switch planned.AmountType.ValueString() {
 	case "fixed":
-		if planned.PriceAmount.ValueInt64() != existing.PriceAmount.ValueInt64() {
-			return false
-		}
-		if !planned.PriceCurrency.IsNull() && !planned.PriceCurrency.IsUnknown() &&
-			planned.PriceCurrency.ValueString() != existing.PriceCurrency.ValueString() {
-			return false
-		}
-		return true
+		return planned.PriceAmount.Equal(existing.PriceAmount)
 	case "free":
 		return true
 	case "custom":
@@ -452,6 +471,12 @@ func optionalInt64Equal(a, b types.Int64) bool {
 // 2. If no match → create a new price definition.
 func pricesToUpdateSDK(planned []PriceModel, currentPrices []components.Prices) ([]components.ProductUpdatePrices, diag.Diagnostics) {
 	var diags diag.Diagnostics
+	for _, current := range currentPrices {
+		if current.ProductPrice == nil || sdkProductPriceToModel(current.ProductPrice) == nil {
+			diags.AddError("Unsupported product price", "Cannot safely update a product with unrecognized prices.")
+			return nil, diags
+		}
+	}
 	existing := extractExistingPrices(currentPrices)
 	result := make([]components.ProductUpdatePrices, len(planned))
 
@@ -536,14 +561,19 @@ func benefitID(b components.Benefit) string {
 func sdkPricesToModel(prices []components.Prices, diags *diag.Diagnostics) []PriceModel {
 	result := make([]PriceModel, 0, len(prices))
 	for _, p := range prices {
-		if p.ProductPrice != nil {
+		if priceArchived(p.ProductPrice) {
+			continue
+		}
+		if p.ProductPrice == nil {
+			diags.AddError("Unsupported product price", "Cannot safely manage a product with a legacy or unrecognized price.")
+		} else {
 			model := sdkProductPriceToModel(p.ProductPrice)
 			if model != nil {
 				result = append(result, *model)
 			} else {
-				diags.AddWarning(
+				diags.AddError(
 					"Unknown price type",
-					"The API returned a price type not recognized by this provider version. The price was omitted from state.",
+					"The API returned an unsupported active price. Refusing to omit it from state, which could archive it on update.",
 				)
 			}
 		}
@@ -557,6 +587,7 @@ func nullPriceModel(amountType string, currency types.String) PriceModel {
 	return PriceModel{
 		AmountType:    types.StringValue(amountType),
 		PriceCurrency: currency,
+		TaxBehavior:   types.StringNull(),
 		PriceAmount:   types.Int64Null(),
 		MinimumAmount: types.Int64Null(),
 		MaximumAmount: types.Int64Null(),
@@ -575,16 +606,19 @@ func sdkProductPriceToModel(price *components.ProductPrice) *PriceModel {
 		pp := price.ProductPriceFixed
 		m := nullPriceModel("fixed", types.StringValue(pp.PriceCurrency))
 		m.PriceAmount = types.Int64Value(pp.PriceAmount)
+		m.TaxBehavior = taxBehaviorValue(pp.TaxBehavior)
 		return &m
 
 	case price.ProductPriceFree != nil:
 		m := nullPriceModel("free", types.StringNull())
+		m.TaxBehavior = taxBehaviorValue(price.ProductPriceFree.TaxBehavior)
 		return &m
 
 	case price.ProductPriceCustom != nil:
 		pp := price.ProductPriceCustom
 		m := nullPriceModel("custom", types.StringValue(pp.PriceCurrency))
 		m.MinimumAmount = types.Int64Value(pp.MinimumAmount)
+		m.TaxBehavior = taxBehaviorValue(pp.TaxBehavior)
 		m.MaximumAmount = optionalInt64Value(pp.MaximumAmount)
 		m.PresetAmount = optionalInt64Value(pp.PresetAmount)
 		return &m
@@ -593,6 +627,7 @@ func sdkProductPriceToModel(price *components.ProductPrice) *PriceModel {
 		pp := price.ProductPriceMeteredUnit
 		m := nullPriceModel("metered_unit", types.StringValue(pp.PriceCurrency))
 		m.MeterID = types.StringValue(pp.MeterID)
+		m.TaxBehavior = taxBehaviorValue(pp.TaxBehavior)
 		m.UnitAmount = types.StringValue(normalizeDecimalString(pp.UnitAmount))
 		m.CapAmount = optionalInt64Value(pp.CapAmount)
 		return &m
@@ -600,6 +635,7 @@ func sdkProductPriceToModel(price *components.ProductPrice) *PriceModel {
 	case price.ProductPriceSeatBased != nil:
 		pp := price.ProductPriceSeatBased
 		m := nullPriceModel("seat_based", types.StringValue(pp.PriceCurrency))
+		m.TaxBehavior = taxBehaviorValue(pp.TaxBehavior)
 		tiers := make([]SeatTierModel, len(pp.SeatTiers.Tiers))
 		for i, t := range pp.SeatTiers.Tiers {
 			tiers[i] = SeatTierModel{
@@ -651,7 +687,9 @@ func preservePriceFormatting(prices []PriceModel, priorPrices []PriceModel) {
 		// Only restore the alias when configured at this list position.
 		// Imports and explicit fixed-zero prices retain the API representation.
 		if i < len(priorPrices) && priorPrices[i].AmountType.ValueString() == "free" && pricesMatch(priorPrices[i], prices[i]) {
-			prices[i] = nullPriceModel("free", types.StringNull())
+			prices[i].AmountType = types.StringValue("free")
+			prices[i].PriceAmount = types.Int64Null()
+			prices[i].PriceCurrency = types.StringNull()
 			continue
 		}
 		if prices[i].UnitAmount.IsNull() {
@@ -661,11 +699,45 @@ func preservePriceFormatting(prices []PriceModel, priorPrices []PriceModel) {
 			if used[j] || priorPrices[j].UnitAmount.IsNull() {
 				continue
 			}
-			if pricesMatch(prices[i], priorPrices[j]) {
+			if pricesMatch(priorPrices[j], prices[i]) {
 				prices[i].UnitAmount = priorPrices[j].UnitAmount
 				used[j] = true
 				break
 			}
 		}
 	}
+}
+
+func optionalTaxBehavior(p PriceModel) *components.TaxBehaviorOption {
+	if p.TaxBehavior.IsNull() || p.TaxBehavior.IsUnknown() {
+		return nil
+	}
+	v := components.TaxBehaviorOption(p.TaxBehavior.ValueString())
+	return &v
+}
+
+func taxBehaviorValue(value *components.TaxBehaviorOption) types.String {
+	if value == nil {
+		return types.StringNull()
+	}
+	return types.StringValue(string(*value))
+}
+
+func priceArchived(price *components.ProductPrice) bool {
+	if price == nil {
+		return false
+	}
+	switch {
+	case price.ProductPriceFixed != nil:
+		return price.ProductPriceFixed.IsArchived
+	case price.ProductPriceFree != nil:
+		return price.ProductPriceFree.IsArchived
+	case price.ProductPriceCustom != nil:
+		return price.ProductPriceCustom.IsArchived
+	case price.ProductPriceMeteredUnit != nil:
+		return price.ProductPriceMeteredUnit.IsArchived
+	case price.ProductPriceSeatBased != nil:
+		return price.ProductPriceSeatBased.IsArchived
+	}
+	return false
 }
