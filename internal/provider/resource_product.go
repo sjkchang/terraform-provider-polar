@@ -520,7 +520,7 @@ func (r *ProductResource) Create(ctx context.Context, req resource.CreateRequest
 	// "0.50" doesn't drift to "0.5" and cause spurious diffs.
 	plannedPrices := data.Prices
 	mapProductResponseToState(ctx, product, &data, &resp.Diagnostics)
-	preserveUnitAmountFormatting(data.Prices, plannedPrices)
+	preservePriceFormatting(data.Prices, plannedPrices)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
@@ -557,7 +557,7 @@ func (r *ProductResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	mapProductResponseToState(ctx, result.Product, &data, &resp.Diagnostics)
-	preserveUnitAmountFormatting(data.Prices, priorPrices)
+	preservePriceFormatting(data.Prices, priorPrices)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
@@ -634,7 +634,7 @@ func (r *ProductResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	mapProductResponseToState(ctx, product, &data, &resp.Diagnostics)
-	preserveUnitAmountFormatting(data.Prices, plannedPrices)
+	preservePriceFormatting(data.Prices, plannedPrices)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 

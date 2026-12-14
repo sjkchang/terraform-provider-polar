@@ -3,6 +3,7 @@
 package provider
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -106,7 +107,7 @@ func TestPreserveUnitAmountFormatting(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			prices := []PriceModel{meteredPrice("m1", tt.current)}
 			priors := []PriceModel{meteredPrice("m1", tt.prior)}
-			preserveUnitAmountFormatting(prices, priors)
+			preservePriceFormatting(prices, priors)
 			got := prices[0].UnitAmount.ValueString()
 			if got != tt.wantResult {
 				t.Errorf("got %q, want %q", got, tt.wantResult)
@@ -125,7 +126,7 @@ func TestPreserveUnitAmountFormatting_nullHandling(t *testing.T) {
 		AmountType: types.StringValue("free"),
 		UnitAmount: typesStringNull(),
 	}}
-	preserveUnitAmountFormatting(prices, priors)
+	preservePriceFormatting(prices, priors)
 
 	if !prices[0].UnitAmount.IsNull() {
 		t.Error("expected null to remain null")
@@ -141,7 +142,7 @@ func TestPreserveUnitAmountFormatting_lengthMismatch(t *testing.T) {
 	priors := []PriceModel{
 		meteredPrice("m1", "0.50"),
 	}
-	preserveUnitAmountFormatting(prices, priors)
+	preservePriceFormatting(prices, priors)
 
 	if prices[0].UnitAmount.ValueString() != "0.50" {
 		t.Errorf("first price: got %q, want %q", prices[0].UnitAmount.ValueString(), "0.50")
@@ -161,12 +162,53 @@ func TestPreserveUnitAmountFormatting_reorder(t *testing.T) {
 		meteredPrice("m1", "0.50"),
 		meteredPrice("m2", "1.00"),
 	}
-	preserveUnitAmountFormatting(prices, priors)
+	preservePriceFormatting(prices, priors)
 
 	if got := prices[0].UnitAmount.ValueString(); got != "1.00" {
 		t.Errorf("first price (m2): got %q, want %q", got, "1.00")
 	}
 	if got := prices[1].UnitAmount.ValueString(); got != "0.50" {
 		t.Errorf("second price (m1): got %q, want %q", got, "0.50")
+	}
+}
+
+func TestFreePriceRoundTrip(t *testing.T) {
+	free := nullPriceModel("free", types.StringNull())
+	plan := []PriceModel{free}
+	once, _ := pricesToOneTimeCreateSDK(plan)
+	recurring, _ := pricesToRecurringCreateSDK(plan)
+	update, _ := pricesToUpdateSDK(plan, nil)
+	for name, prices := range map[string]any{"one-time": once, "recurring": recurring, "update": update} {
+		raw, err := json.Marshal(prices)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []struct {
+			Type   string `json:"amount_type"`
+			Amount *int64 `json:"price_amount"`
+		}
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].Type != "fixed" || got[0].Amount == nil || *got[0].Amount != 0 {
+			t.Errorf("%s: expected fixed zero, got %s", name, raw)
+		}
+	}
+	zero := nullPriceModel("fixed", types.StringValue("usd"))
+	zero.PriceAmount = types.Int64Value(0)
+	if !pricesMatch(free, zero) {
+		t.Error("update would replace the existing zero price")
+	}
+	paid := zero
+	paid.PriceAmount = types.Int64Value(100)
+	for _, tc := range []struct{ prior, api, want PriceModel }{
+		{free, zero, free}, {zero, zero, zero}, {free, paid, paid},
+	} {
+		prices := []PriceModel{tc.api}
+		preservePriceFormatting(prices, []PriceModel{tc.prior})
+		got := prices[0]
+		if !got.AmountType.Equal(tc.want.AmountType) || !got.PriceAmount.Equal(tc.want.PriceAmount) {
+			t.Errorf("prior %s, API %s: got %s %s", tc.prior.AmountType, tc.api.PriceAmount, got.AmountType, got.PriceAmount)
+		}
 	}
 }

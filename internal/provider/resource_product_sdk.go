@@ -229,6 +229,10 @@ func optionalCurrency(p PriceModel) *components.PresentmentCurrency {
 }
 
 func buildFixedPriceCreate(p PriceModel) components.ProductPriceFixedCreate {
+	// Polar represents free prices as fixed prices of zero.
+	if p.AmountType.ValueString() == "free" {
+		return components.ProductPriceFixedCreate{PriceAmount: 0}
+	}
 	return components.ProductPriceFixedCreate{
 		PriceAmount:   p.PriceAmount.ValueInt64(),
 		PriceCurrency: optionalCurrency(p),
@@ -291,10 +295,8 @@ func pricesToRecurringCreateSDK(prices []PriceModel) ([]components.ProductCreate
 	result := make([]components.ProductCreateRecurringPrices, len(prices))
 	for i, p := range prices {
 		switch p.AmountType.ValueString() {
-		case "fixed":
+		case "fixed", "free":
 			result[i] = components.CreateProductCreateRecurringPricesFixed(buildFixedPriceCreate(p))
-		case "free":
-			result[i] = components.CreateProductCreateRecurringPricesFree(components.ProductPriceFreeCreate{})
 		case "custom":
 			result[i] = components.CreateProductCreateRecurringPricesCustom(buildCustomPriceCreate(p))
 		case "metered_unit":
@@ -314,10 +316,8 @@ func pricesToOneTimeCreateSDK(prices []PriceModel) ([]components.ProductCreateOn
 	result := make([]components.ProductCreateOneTimePrices, len(prices))
 	for i, p := range prices {
 		switch p.AmountType.ValueString() {
-		case "fixed":
+		case "fixed", "free":
 			result[i] = components.CreateProductCreateOneTimePricesFixed(buildFixedPriceCreate(p))
-		case "free":
-			result[i] = components.CreateProductCreateOneTimePricesFree(components.ProductPriceFreeCreate{})
 		case "custom":
 			result[i] = components.CreateProductCreateOneTimePricesCustom(buildCustomPriceCreate(p))
 		case "metered_unit":
@@ -374,6 +374,9 @@ func extractExistingPrices(apiPrices []components.Prices) []*existingPrice {
 
 // pricesMatch compares the user-specified fields of two price models.
 func pricesMatch(planned, existing PriceModel) bool {
+	if planned.AmountType.ValueString() == "free" && existing.AmountType.ValueString() == "fixed" {
+		return existing.PriceAmount.Equal(types.Int64Value(0))
+	}
 	if planned.AmountType.ValueString() != existing.AmountType.ValueString() {
 		return false
 	}
@@ -458,13 +461,9 @@ func pricesToUpdateSDK(planned []PriceModel, currentPrices []components.Prices) 
 
 		// Create new price
 		switch p.AmountType.ValueString() {
-		case "fixed":
+		case "fixed", "free":
 			result[i] = components.CreateProductUpdatePricesTwo(
 				components.CreateTwoFixed(buildFixedPriceCreate(p)),
-			)
-		case "free":
-			result[i] = components.CreateProductUpdatePricesTwo(
-				components.CreateTwoFree(components.ProductPriceFreeCreate{}),
 			)
 		case "custom":
 			result[i] = components.CreateProductUpdatePricesTwo(
@@ -626,16 +625,22 @@ func numericStringsEqual(a, b string) bool {
 	return aErr == nil && bErr == nil && af == bf
 }
 
-// preserveUnitAmountFormatting restores the user's original unit_amount
+// preservePriceFormatting preserves the free alias and restores unit_amount
 // formatting when the API value is numerically equivalent. This prevents
 // Terraform from detecting spurious diffs due to trailing-zero differences
 // (e.g. user writes "0.50", API returns "0.500000000000", normalized to "0.5").
 //
-// Prices are matched by content (via pricesMatch) rather than by index,
+// Metered prices are matched by content (via pricesMatch) rather than by index,
 // so reordering, inserting, or removing prices won't mis-apply formatting.
-func preserveUnitAmountFormatting(prices []PriceModel, priorPrices []PriceModel) {
+func preservePriceFormatting(prices []PriceModel, priorPrices []PriceModel) {
 	used := make([]bool, len(priorPrices))
 	for i := range prices {
+		// Only restore the alias when configured at this list position.
+		// Imports and explicit fixed-zero prices retain the API representation.
+		if i < len(priorPrices) && priorPrices[i].AmountType.ValueString() == "free" && pricesMatch(priorPrices[i], prices[i]) {
+			prices[i] = nullPriceModel("free", types.StringNull())
+			continue
+		}
 		if prices[i].UnitAmount.IsNull() {
 			continue
 		}
