@@ -45,6 +45,7 @@ type PolarProviderModel struct {
 // PolarProviderData is passed to every resource/datasource via Configure().
 type PolarProviderData struct {
 	Client *polargo.Polar
+	API    *polarHTTP
 
 	// Singleton guard: only one polar_organization resource per provider.
 	orgOnce sync.Once
@@ -164,10 +165,11 @@ func (p *PolarProvider) Configure(ctx context.Context, req provider.ConfigureReq
 		apiVersion = defaultAPIVersion
 	}
 	// Same timeout as the SDK's default client.
-	opts = append(opts, polargo.WithClient(&versionedClient{
+	httpClient := &versionedClient{
 		client:  &http.Client{Timeout: 60 * time.Second},
 		version: apiVersion,
-	}))
+	}
+	opts = append(opts, polargo.WithClient(httpClient))
 
 	// Built-in retry for rate limits (429) and server errors (5xx).
 	opts = append(opts, polargo.WithRetryConfig(retry.Config{
@@ -187,6 +189,7 @@ func (p *PolarProvider) Configure(ctx context.Context, req provider.ConfigureReq
 	// Resources receive this via resp.ResourceData, datasources via resp.DataSourceData.
 	providerData := &PolarProviderData{
 		Client: client,
+		API:    &polarHTTP{baseURL: polargo.ServerList[server], token: accessToken, client: httpClient},
 	}
 	resp.DataSourceData = providerData
 	resp.ResourceData = providerData
