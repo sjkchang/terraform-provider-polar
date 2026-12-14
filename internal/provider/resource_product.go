@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -41,19 +42,20 @@ type ProductResource struct {
 // Products have polymorphic prices (fixed/free/custom/metered_unit) and can
 // be either one-time or recurring (determined by recurring_interval).
 type ProductResourceModel struct {
-	ID                     types.String `tfsdk:"id"`
-	Name                   types.String `tfsdk:"name"`
-	Description            types.String `tfsdk:"description"`
-	Visibility             types.String `tfsdk:"visibility"`
-	RecurringInterval      types.String `tfsdk:"recurring_interval"`
-	RecurringIntervalCount types.Int64  `tfsdk:"recurring_interval_count"`
-	TrialInterval          types.String `tfsdk:"trial_interval"`
-	TrialIntervalCount     types.Int64  `tfsdk:"trial_interval_count"`
-	Prices                 []PriceModel `tfsdk:"prices"`
-	BenefitIDs             types.Set    `tfsdk:"benefit_ids"`
-	Metadata               types.Map    `tfsdk:"metadata"`
-	Medias                 types.List   `tfsdk:"medias"`
-	IsArchived             types.Bool   `tfsdk:"is_archived"`
+	ID                     types.String         `tfsdk:"id"`
+	Name                   types.String         `tfsdk:"name"`
+	Description            types.String         `tfsdk:"description"`
+	Visibility             types.String         `tfsdk:"visibility"`
+	RecurringInterval      types.String         `tfsdk:"recurring_interval"`
+	RecurringIntervalCount types.Int64          `tfsdk:"recurring_interval_count"`
+	TrialInterval          types.String         `tfsdk:"trial_interval"`
+	TrialIntervalCount     types.Int64          `tfsdk:"trial_interval_count"`
+	Prices                 []PriceModel         `tfsdk:"prices"`
+	BenefitIDs             types.Set            `tfsdk:"benefit_ids"`
+	MetadataJSON           jsontypes.Normalized `tfsdk:"metadata_json"`
+	Metadata               types.Map            `tfsdk:"metadata"`
+	Medias                 types.List           `tfsdk:"medias"`
+	IsArchived             types.Bool           `tfsdk:"is_archived"`
 }
 
 // PriceModel is a flat struct that covers all price types. The `amount_type`
@@ -238,6 +240,12 @@ func (r *ProductResource) Schema(ctx context.Context, req resource.SchemaRequest
 				Computed:            true,
 				ElementType:         types.StringType,
 			},
+			"metadata_json": schema.StringAttribute{
+				MarkdownDescription: "Metadata as a JSON object with string, integer, number, or boolean values. Mutually exclusive with `metadata`. Integer values retain int64 precision. Import uses this representation.",
+				Optional:            true,
+				Computed:            true,
+				CustomType:          jsontypes.NormalizedType{},
+			},
 			"medias": schema.ListAttribute{
 				MarkdownDescription: "List of media file IDs attached to the product.",
 				Optional:            true,
@@ -267,6 +275,10 @@ func (r *ProductResource) ValidateConfig(ctx context.Context, req resource.Valid
 	}
 
 	validateMetadata(ctx, data.Metadata, &resp.Diagnostics)
+	validateProductMetadataJSON(data.MetadataJSON, &resp.Diagnostics)
+	if !data.MetadataJSON.IsNull() && !data.Metadata.IsNull() && !data.Metadata.IsUnknown() {
+		resp.Diagnostics.AddError("Conflicting metadata representations", "Configure only one of metadata_json or metadata.")
+	}
 
 	// Trial fields must be set together or not at all.
 	trialIntervalSet := !data.TrialInterval.IsNull() && !data.TrialInterval.IsUnknown()
@@ -596,6 +608,14 @@ func (r *ProductResource) Read(ctx context.Context, req resource.ReadRequest, re
 func (r *ProductResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var data ProductResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// Both metadata views are computed on read. Only send the configured
+	// representation so an unrelated update cannot stringify typed values.
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("metadata"), &data.Metadata)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("metadata_json"), &data.MetadataJSON)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
