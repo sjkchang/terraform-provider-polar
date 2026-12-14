@@ -5,8 +5,11 @@ package provider
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
+	"regexp"
 	"sync"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -18,6 +21,11 @@ import (
 	polargo "github.com/polarsource/polar-go"
 	"github.com/polarsource/polar-go/retry"
 )
+
+// defaultAPIVersion is the Polar API version sent when none is configured.
+// Polar answers a request without the Polar-Version header with its own default,
+// which changes on a fixed date, so the provider always pins one.
+const defaultAPIVersion = "2026-10"
 
 // Compile-time interface conformance check.
 var _ provider.Provider = &PolarProvider{}
@@ -31,6 +39,7 @@ type PolarProvider struct {
 type PolarProviderModel struct {
 	AccessToken types.String `tfsdk:"access_token"`
 	Server      types.String `tfsdk:"server"`
+	APIVersion  types.String `tfsdk:"api_version"`
 }
 
 // PolarProviderData is passed to every resource/datasource via Configure().
@@ -77,6 +86,13 @@ func (p *PolarProvider) Schema(ctx context.Context, req provider.SchemaRequest, 
 				Optional:            true,
 				Validators: []validator.String{
 					stringvalidator.OneOf("production", "sandbox"),
+				},
+			},
+			"api_version": schema.StringAttribute{
+				MarkdownDescription: "The Polar API version sent in the `Polar-Version` header of every request, e.g. `" + defaultAPIVersion + "`. Defaults to `" + defaultAPIVersion + "`. Can also be set with the `POLAR_API_VERSION` environment variable.",
+				Optional:            true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(regexp.MustCompile(`^\d{4}-\d{2}$`), "must be a Polar API version such as "+defaultAPIVersion),
 				},
 			},
 		},
@@ -139,6 +155,20 @@ func (p *PolarProvider) Configure(ctx context.Context, req provider.ConfigureReq
 	}
 	opts = append(opts, polargo.WithServer(server))
 
+	// Resolve API version: config value takes precedence over env var, then the default.
+	apiVersion := data.APIVersion.ValueString()
+	if apiVersion == "" {
+		apiVersion = os.Getenv("POLAR_API_VERSION")
+	}
+	if apiVersion == "" {
+		apiVersion = defaultAPIVersion
+	}
+	// Same timeout as the SDK's default client.
+	opts = append(opts, polargo.WithClient(&versionedClient{
+		client:  &http.Client{Timeout: 60 * time.Second},
+		version: apiVersion,
+	}))
+
 	// Built-in retry for rate limits (429) and server errors (5xx).
 	opts = append(opts, polargo.WithRetryConfig(retry.Config{
 		Strategy: "backoff",
@@ -160,6 +190,17 @@ func (p *PolarProvider) Configure(ctx context.Context, req provider.ConfigureReq
 	}
 	resp.DataSourceData = providerData
 	resp.ResourceData = providerData
+}
+
+// versionedClient sends the Polar-Version header with every request.
+type versionedClient struct {
+	client  polargo.HTTPClient
+	version string
+}
+
+func (c *versionedClient) Do(req *http.Request) (*http.Response, error) {
+	req.Header.Set("Polar-Version", c.version)
+	return c.client.Do(req)
 }
 
 // Resources returns constructors for all managed resources.

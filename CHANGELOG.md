@@ -1,3 +1,9 @@
+## Unreleased
+
+ENHANCEMENTS:
+
+- **Provider:** sends the `Polar-Version` header with every request, `2026-10` by default, set with `api_version` or `POLAR_API_VERSION`. Without it, Polar's default version applies and changes on its own (2027-01 on 2027-01-11)
+
 ## 0.1.0 (Unreleased)
 
 FEATURES:
