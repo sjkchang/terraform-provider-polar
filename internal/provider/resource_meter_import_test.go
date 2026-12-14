@@ -50,10 +50,12 @@ func (p *fakePolarProvider) Configure(ctx context.Context, req fwprovider.Config
 		resp.Diagnostics.AddError("Unexpected provider data", fmt.Sprintf("Expected PolarProviderData, got %T", resp.ResourceData))
 		return
 	}
+	data.API.baseURL = p.server.URL
+	data.API.client.client = &client
 	data.Client = polargo.New(
 		polargo.WithServerURL(p.server.URL),
 		polargo.WithSecurity("fake-token"),
-		polargo.WithClient(&versionedClient{client: &client, version: defaultAPIVersion}),
+		polargo.WithClient(data.API.client),
 	)
 }
 
