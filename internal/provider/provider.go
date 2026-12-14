@@ -27,6 +27,8 @@ import (
 // which changes on a fixed date, so the provider always pins one.
 const defaultAPIVersion = "2026-10"
 
+var apiVersionPattern = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
+
 // Compile-time interface conformance check.
 var _ provider.Provider = &PolarProvider{}
 
@@ -92,7 +94,7 @@ func (p *PolarProvider) Schema(ctx context.Context, req provider.SchemaRequest, 
 				MarkdownDescription: "The Polar API version sent in the `Polar-Version` header of every request, e.g. `" + defaultAPIVersion + "`. Defaults to `" + defaultAPIVersion + "`. Can also be set with the `POLAR_API_VERSION` environment variable.",
 				Optional:            true,
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(regexp.MustCompile(`^\d{4}-\d{2}$`), "must be a Polar API version such as "+defaultAPIVersion),
+					stringvalidator.RegexMatches(apiVersionPattern, "must be a Polar API version such as "+defaultAPIVersion),
 				},
 			},
 		},
@@ -163,6 +165,14 @@ func (p *PolarProvider) Configure(ctx context.Context, req provider.ConfigureReq
 	if apiVersion == "" {
 		apiVersion = defaultAPIVersion
 	}
+	if !apiVersionPattern.MatchString(apiVersion) {
+		resp.Diagnostics.AddError(
+			"Invalid Polar API Version",
+			"Set api_version or POLAR_API_VERSION to a version in YYYY-MM format with a month from 01 to 12, such as "+defaultAPIVersion+".",
+		)
+		return
+	}
+
 	// Same timeout as the SDK's default client.
 	opts = append(opts, polargo.WithClient(&versionedClient{
 		client:  &http.Client{Timeout: 60 * time.Second},
