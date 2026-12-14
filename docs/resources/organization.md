@@ -19,10 +19,7 @@ resource "polar_organization" "main" {
   website = "https://example.com"
 
   feature_settings = {
-    issue_funding_enabled      = false
-    seat_based_pricing_enabled = false
-    revops_enabled             = false
-    wallets_enabled            = false
+    member_model_enabled = true
   }
 
   subscription_settings = {
@@ -42,6 +39,7 @@ resource "polar_organization" "main" {
 
 - `avatar_url` (String) The organization avatar URL.
 - `customer_email_settings` (Attributes) Controls which transactional emails are sent to customers. Omit to leave customer email settings unmanaged. Only specified fields are updated; omitted fields keep their current values. (see [below for nested schema](#nestedatt--customer_email_settings))
+- `default_presentment_currency` (String) The organization's default presentment currency, for example `eur`. Used as the fallback in checkout and the customer portal when the customer's local currency is not available. Polar requires this currency to appear among a product's prices, so a product priced only in EUR needs the organization set to `eur`.
 - `email` (String) The organization contact email.
 - `feature_settings` (Attributes) Feature flags for the organization. Omit to leave feature settings unmanaged. Only specified fields are updated; omitted fields keep their current values. (see [below for nested schema](#nestedatt--feature_settings))
 - `name` (String) The name of the organization.
@@ -76,11 +74,11 @@ Optional:
 
 Optional:
 
-- `issue_funding_enabled` (Boolean) Whether issue funding is enabled.
-- `member_model_enabled` (Boolean) Whether the member model is enabled. Must be enabled before seat-based pricing.
-- `revops_enabled` (Boolean) Whether RevOps features are enabled.
-- `seat_based_pricing_enabled` (Boolean) Whether seat-based pricing is enabled. Requires `member_model_enabled` to be true.
-- `wallets_enabled` (Boolean) Whether wallets are enabled.
+- `issue_funding_enabled` (Boolean, Deprecated) Deprecated. Retained for configuration compatibility and ignored.
+- `member_model_enabled` (Boolean) Whether the member model is enabled.
+- `revops_enabled` (Boolean, Deprecated) Deprecated. Retained for configuration compatibility and ignored.
+- `seat_based_pricing_enabled` (Boolean, Deprecated) Deprecated. Retained for configuration compatibility and ignored.
+- `wallets_enabled` (Boolean, Deprecated) Deprecated. Retained for configuration compatibility and ignored.
 
 
 <a id="nestedatt--notification_settings"></a>

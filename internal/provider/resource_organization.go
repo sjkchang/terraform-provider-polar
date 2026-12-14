@@ -5,6 +5,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -45,6 +46,8 @@ type OrganizationResourceModel struct {
 	Email     types.String `tfsdk:"email"`
 	Website   types.String `tfsdk:"website"`
 	Socials   types.List   `tfsdk:"socials"`
+
+	DefaultPresentmentCurrency types.String `tfsdk:"default_presentment_currency"`
 
 	FeatureSettings       *FeatureSettingsModel       `tfsdk:"feature_settings"`
 	SubscriptionSettings  *SubscriptionSettingsModel  `tfsdk:"subscription_settings"`
@@ -133,6 +136,14 @@ func (r *OrganizationResource) Schema(ctx context.Context, req resource.SchemaRe
 				MarkdownDescription: "The organization website URL.",
 				Optional:            true,
 			},
+			"default_presentment_currency": schema.StringAttribute{
+				Validators: []validator.String{stringvalidator.RegexMatches(regexp.MustCompile("^[a-z]{3}$"), "use a lowercase three-letter currency code such as eur")},
+				MarkdownDescription: "The organization's default presentment currency, for example `eur`. " +
+					"Used as the fallback in checkout and the customer portal when the customer's local currency is not available. " +
+					"Polar requires this currency to appear among a product's prices, so a product priced only in EUR needs the organization set to `eur`.",
+				Optional: true,
+				Computed: true,
+			},
 			"socials": schema.ListNestedAttribute{
 				MarkdownDescription: "List of social links for the organization.",
 				Optional:            true,
@@ -157,29 +168,29 @@ func (r *OrganizationResource) Schema(ctx context.Context, req resource.SchemaRe
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"issue_funding_enabled": schema.BoolAttribute{
-						MarkdownDescription: "Whether issue funding is enabled.",
+						MarkdownDescription: "Deprecated. Retained for configuration compatibility and ignored.",
+						DeprecationMessage:  "Remove issue_funding_enabled from feature_settings. Polar no longer supports updating this setting.",
 						Optional:            true,
-						Computed:            true,
 					},
 					"seat_based_pricing_enabled": schema.BoolAttribute{
-						MarkdownDescription: "Whether seat-based pricing is enabled. Requires `member_model_enabled` to be true.",
+						MarkdownDescription: "Deprecated. Retained for configuration compatibility and ignored.",
+						DeprecationMessage:  "Remove seat_based_pricing_enabled from feature_settings. Polar no longer supports updating this setting.",
 						Optional:            true,
-						Computed:            true,
 					},
 					"member_model_enabled": schema.BoolAttribute{
-						MarkdownDescription: "Whether the member model is enabled. Must be enabled before seat-based pricing.",
+						MarkdownDescription: "Whether the member model is enabled.",
 						Optional:            true,
 						Computed:            true,
 					},
 					"revops_enabled": schema.BoolAttribute{
-						MarkdownDescription: "Whether RevOps features are enabled.",
+						MarkdownDescription: "Deprecated. Retained for configuration compatibility and ignored.",
+						DeprecationMessage:  "Remove revops_enabled from feature_settings. Polar no longer supports updating this setting.",
 						Optional:            true,
-						Computed:            true,
 					},
 					"wallets_enabled": schema.BoolAttribute{
-						MarkdownDescription: "Whether wallets are enabled.",
+						MarkdownDescription: "Deprecated. Retained for configuration compatibility and ignored.",
+						DeprecationMessage:  "Remove wallets_enabled from feature_settings. Polar no longer supports updating this setting.",
 						Optional:            true,
-						Computed:            true,
 					},
 				},
 			},

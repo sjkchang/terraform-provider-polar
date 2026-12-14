@@ -53,6 +53,10 @@ func buildOrganizationUpdate(ctx context.Context, data *OrganizationResourceMode
 		w := data.Website.ValueString()
 		update.Website = &w
 	}
+	if !data.DefaultPresentmentCurrency.IsNull() && !data.DefaultPresentmentCurrency.IsUnknown() {
+		c := components.PresentmentCurrency(data.DefaultPresentmentCurrency.ValueString())
+		update.DefaultPresentmentCurrency = &c
+	}
 
 	// Socials
 	if !data.Socials.IsNull() && !data.Socials.IsUnknown() {
@@ -72,30 +76,11 @@ func buildOrganizationUpdate(ctx context.Context, data *OrganizationResourceMode
 		update.Socials = sdkSocials
 	}
 
-	// Feature settings
-	if data.FeatureSettings != nil {
-		fs := &components.OrganizationFeatureSettings{}
-		if !data.FeatureSettings.IssueFundingEnabled.IsNull() && !data.FeatureSettings.IssueFundingEnabled.IsUnknown() {
-			b := data.FeatureSettings.IssueFundingEnabled.ValueBool()
-			fs.IssueFundingEnabled = &b
+	// Only member_model_enabled remains writable among the modeled flags.
+	if fs := data.FeatureSettings; fs != nil && !fs.MemberModelEnabled.IsNull() && !fs.MemberModelEnabled.IsUnknown() {
+		update.FeatureSettings = &components.OrganizationFeatureSettings{
+			MemberModelEnabled: fs.MemberModelEnabled.ValueBoolPointer(),
 		}
-		if !data.FeatureSettings.SeatBasedPricingEnabled.IsNull() && !data.FeatureSettings.SeatBasedPricingEnabled.IsUnknown() {
-			b := data.FeatureSettings.SeatBasedPricingEnabled.ValueBool()
-			fs.SeatBasedPricingEnabled = &b
-		}
-		if !data.FeatureSettings.MemberModelEnabled.IsNull() && !data.FeatureSettings.MemberModelEnabled.IsUnknown() {
-			b := data.FeatureSettings.MemberModelEnabled.ValueBool()
-			fs.MemberModelEnabled = &b
-		}
-		if !data.FeatureSettings.RevopsEnabled.IsNull() && !data.FeatureSettings.RevopsEnabled.IsUnknown() {
-			b := data.FeatureSettings.RevopsEnabled.ValueBool()
-			fs.RevopsEnabled = &b
-		}
-		if !data.FeatureSettings.WalletsEnabled.IsNull() && !data.FeatureSettings.WalletsEnabled.IsUnknown() {
-			b := data.FeatureSettings.WalletsEnabled.ValueBool()
-			fs.WalletsEnabled = &b
-		}
-		update.FeatureSettings = fs
 	}
 
 	// Subscription settings
@@ -143,6 +128,7 @@ func buildOrganizationUpdate(ctx context.Context, data *OrganizationResourceMode
 func mapOrganizationResponseToState(ctx context.Context, org *components.Organization, data *OrganizationResourceModel, diags *diag.Diagnostics) {
 	data.ID = types.StringValue(org.ID)
 	data.Slug = types.StringValue(org.Slug)
+	data.DefaultPresentmentCurrency = types.StringValue(org.DefaultPresentmentCurrency)
 
 	// Profile fields: only set if user included them in config.
 	if !data.Name.IsNull() {
@@ -174,13 +160,8 @@ func mapOrganizationResponseToState(ctx context.Context, org *components.Organiz
 
 	// Settings blocks: only populate if already in state (user configured them)
 	if data.FeatureSettings != nil && org.FeatureSettings != nil {
-		data.FeatureSettings = &FeatureSettingsModel{
-			IssueFundingEnabled:     types.BoolValue(derefBool(org.FeatureSettings.IssueFundingEnabled)),
-			SeatBasedPricingEnabled: types.BoolValue(derefBool(org.FeatureSettings.SeatBasedPricingEnabled)),
-			MemberModelEnabled:      types.BoolValue(derefBool(org.FeatureSettings.MemberModelEnabled)),
-			RevopsEnabled:           types.BoolValue(derefBool(org.FeatureSettings.RevopsEnabled)),
-			WalletsEnabled:          types.BoolValue(derefBool(org.FeatureSettings.WalletsEnabled)),
-		}
+		// Keep deprecated inputs as configured. Polar no longer manages them.
+		data.FeatureSettings.MemberModelEnabled = types.BoolValue(derefBool(org.FeatureSettings.MemberModelEnabled))
 	}
 
 	if data.SubscriptionSettings != nil {

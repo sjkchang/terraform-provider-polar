@@ -96,7 +96,7 @@ func TestAccOrganizationResource_featureSettings(t *testing.T) {
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(
 						"polar_organization.test",
-						tfjsonpath.New("feature_settings").AtMapKey("issue_funding_enabled"),
+						tfjsonpath.New("feature_settings").AtMapKey("member_model_enabled"),
 						knownvalue.Bool(false),
 					),
 				},
@@ -106,7 +106,7 @@ func TestAccOrganizationResource_featureSettings(t *testing.T) {
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(
 						"polar_organization.test",
-						tfjsonpath.New("feature_settings").AtMapKey("issue_funding_enabled"),
+						tfjsonpath.New("feature_settings").AtMapKey("member_model_enabled"),
 						knownvalue.Bool(true),
 					),
 				},
@@ -179,18 +179,14 @@ resource "polar_organization" "test" {
 `, name, website)
 }
 
-func testAccOrganizationFeatureSettings(issueFunding bool) string {
+func testAccOrganizationFeatureSettings(memberModel bool) string {
 	return fmt.Sprintf(`
 resource "polar_organization" "test" {
   feature_settings = {
-    issue_funding_enabled       = %t
-    seat_based_pricing_enabled  = true
-    member_model_enabled        = true
-    revops_enabled              = false
-    wallets_enabled             = false
+    member_model_enabled = %t
   }
 }
-`, issueFunding)
+`, memberModel)
 }
 
 func testAccOrganizationSubscriptionSettings(prorationBehavior string, gracePeriod int) string {

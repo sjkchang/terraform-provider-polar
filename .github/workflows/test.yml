@@ -15,14 +15,6 @@ on:
 permissions:
   contents: read
 
-# Serialize all acceptance tests against the sandbox org. The Polar sandbox
-# is a shared resource — parallel test suites create/delete the same resource
-# types and interfere with each other. Rate limits also mean parallelism
-# doesn't improve throughput. Queued runs wait instead of being cancelled.
-concurrency:
-  group: polar-sandbox-tests
-  cancel-in-progress: false
-
 jobs:
   # Ensure project builds before running testing matrix
   build:
@@ -60,12 +52,66 @@ jobs:
           git diff --compact-summary --exit-code || \
             (echo; echo "Unexpected difference in directories after code generation. Run 'make generate' command and commit."; exit 1)
 
-  # Run acceptance tests in a matrix with Terraform CLI versions.
-  # Skipped when secrets are unavailable (e.g. Dependabot PRs).
-  test:
-    name: 'Acceptance Tests: Terraform ${{ matrix.terraform }}'
+  # Offline acceptance scenarios always run and never need Polar credentials.
+  offline:
+    name: 'Offline Tests: Terraform ${{ matrix.terraform }}'
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        # Terraform versions
+        terraform:
+          - '1.13.*'
+          - '1.14.*'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ matrix.terraform }}
+          terraform_wrapper: false
+      - run: go mod download
+      - name: Run offline unit and acceptance tests
+        env:
+          POLAR_ACCESS_TOKEN: ""
+          POLAR_SERVER: ""
+          TF_ACC: ""
+        run: go test -v -cover ./internal/provider/
+        timeout-minutes: 10
+
+  # Run acceptance tests in a matrix with Terraform CLI versions.
+  # Skipped when secrets are unavailable (e.g. Dependabot PRs).
+  sandbox-access:
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      - id: check
+        env:
+          POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
+        run: |
+          if [ -n "$POLAR_ACCESS_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Sandbox tests skipped because POLAR_ACCESS_TOKEN is unavailable"
+          fi
+
+  test:
+    if: needs.sandbox-access.outputs.available == 'true'
+    name: 'Acceptance Tests: Terraform ${{ matrix.terraform }}'
+    needs: [build, sandbox-access]
+    runs-on: ubuntu-latest
+    # Only live tests share the sandbox. Keep pending matrix jobs in the queue.
+    concurrency:
+      group: polar-sandbox-tests
+      queue: max
     timeout-minutes: 15
     env:
       POLAR_ACCESS_TOKEN: ${{ secrets.POLAR_ACCESS_TOKEN }}
@@ -78,24 +124,16 @@ jobs:
           - '1.13.*'
           - '1.14.*'
     steps:
-      - if: env.POLAR_ACCESS_TOKEN == ''
-        run: echo "::notice::Skipping acceptance tests — POLAR_ACCESS_TOKEN not available (e.g. Dependabot PR)" && exit 0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: env.POLAR_ACCESS_TOKEN != ''
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: env.POLAR_ACCESS_TOKEN != ''
         with:
           go-version-file: 'go.mod'
           cache: true
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        if: env.POLAR_ACCESS_TOKEN != ''
         with:
           terraform_version: ${{ matrix.terraform }}
           terraform_wrapper: false
-      - if: env.POLAR_ACCESS_TOKEN != ''
-        run: go mod download
-      - if: env.POLAR_ACCESS_TOKEN != ''
-        env:
+      - env:
           TF_ACC: "1"
         run: go test -v -cover ./internal/provider/
         timeout-minutes: 10
