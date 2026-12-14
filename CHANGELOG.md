@@ -1,8 +1,22 @@
-## Unreleased
+## 0.3.0
 
-ENHANCEMENTS:
+### Upgrade notes
 
-- **Provider:** sends the `Polar-Version` header with every request, `2026-10` by default, set with `api_version` or `POLAR_API_VERSION`. Without it, Polar's default version applies and changes on its own (2027-01 on 2027-01-11)
+- The provider sends `Polar-Version: 2026-10` by default. To override it, set `api_version` in the provider block or set `POLAR_API_VERSION`. The provider block takes precedence.
+- Remove `issue_funding_enabled`, `seat_based_pricing_enabled`, `revops_enabled`, and `wallets_enabled` from `polar_organization.feature_settings`. Polar no longer supports updating these flags. Existing configurations still load with deprecation warnings.
+- Changing `recurring_interval_count` on an existing product can require replacement. Review the Terraform plan before applying.
+
+### New features
+
+- Manage product visibility, billing interval counts, and price tax behavior.
+- Preserve numeric and boolean product metadata with `metadata_json`. Configure either `metadata_json` or the existing `metadata` string map.
+- Set the organization’s `default_presentment_currency` and a discount’s `max_redemptions_per_customer`.
+
+### Fixes
+
+- Preserve existing `free` price configurations when Polar returns a fixed price of zero.
+- Exclude archived prices from product state and avoid reusing them on updates.
+- Preserve webhook event names that the Go SDK does not yet recognize during import and refresh.
 
 ## 0.1.0 (Unreleased)
 
