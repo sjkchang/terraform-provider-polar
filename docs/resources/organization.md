@@ -19,10 +19,7 @@ resource "polar_organization" "main" {
   website = "https://example.com"
 
   feature_settings = {
-    issue_funding_enabled      = false
-    seat_based_pricing_enabled = false
-    revops_enabled             = false
-    wallets_enabled            = false
+    member_model_enabled = true
   }
 
   subscription_settings = {
@@ -76,11 +73,11 @@ Optional:
 
 Optional:
 
-- `issue_funding_enabled` (Boolean) Whether issue funding is enabled.
-- `member_model_enabled` (Boolean) Whether the member model is enabled. Must be enabled before seat-based pricing.
-- `revops_enabled` (Boolean) Whether RevOps features are enabled.
-- `seat_based_pricing_enabled` (Boolean) Whether seat-based pricing is enabled. Requires `member_model_enabled` to be true.
-- `wallets_enabled` (Boolean) Whether wallets are enabled.
+- `issue_funding_enabled` (Boolean, Deprecated) Deprecated. Retained for configuration compatibility and ignored.
+- `member_model_enabled` (Boolean) Whether the member model is enabled.
+- `revops_enabled` (Boolean, Deprecated) Deprecated. Retained for configuration compatibility and ignored.
+- `seat_based_pricing_enabled` (Boolean, Deprecated) Deprecated. Retained for configuration compatibility and ignored.
+- `wallets_enabled` (Boolean, Deprecated) Deprecated. Retained for configuration compatibility and ignored.
 
 
 <a id="nestedatt--notification_settings"></a>

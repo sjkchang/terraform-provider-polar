@@ -157,29 +157,29 @@ func (r *OrganizationResource) Schema(ctx context.Context, req resource.SchemaRe
 				Optional:            true,
 				Attributes: map[string]schema.Attribute{
 					"issue_funding_enabled": schema.BoolAttribute{
-						MarkdownDescription: "Whether issue funding is enabled.",
+						MarkdownDescription: "Deprecated. Retained for configuration compatibility and ignored.",
+						DeprecationMessage:  "Remove issue_funding_enabled from feature_settings. Polar no longer supports updating this setting.",
 						Optional:            true,
-						Computed:            true,
 					},
 					"seat_based_pricing_enabled": schema.BoolAttribute{
-						MarkdownDescription: "Whether seat-based pricing is enabled. Requires `member_model_enabled` to be true.",
+						MarkdownDescription: "Deprecated. Retained for configuration compatibility and ignored.",
+						DeprecationMessage:  "Remove seat_based_pricing_enabled from feature_settings. Polar no longer supports updating this setting.",
 						Optional:            true,
-						Computed:            true,
 					},
 					"member_model_enabled": schema.BoolAttribute{
-						MarkdownDescription: "Whether the member model is enabled. Must be enabled before seat-based pricing.",
+						MarkdownDescription: "Whether the member model is enabled.",
 						Optional:            true,
 						Computed:            true,
 					},
 					"revops_enabled": schema.BoolAttribute{
-						MarkdownDescription: "Whether RevOps features are enabled.",
+						MarkdownDescription: "Deprecated. Retained for configuration compatibility and ignored.",
+						DeprecationMessage:  "Remove revops_enabled from feature_settings. Polar no longer supports updating this setting.",
 						Optional:            true,
-						Computed:            true,
 					},
 					"wallets_enabled": schema.BoolAttribute{
-						MarkdownDescription: "Whether wallets are enabled.",
+						MarkdownDescription: "Deprecated. Retained for configuration compatibility and ignored.",
+						DeprecationMessage:  "Remove wallets_enabled from feature_settings. Polar no longer supports updating this setting.",
 						Optional:            true,
-						Computed:            true,
 					},
 				},
 			},
