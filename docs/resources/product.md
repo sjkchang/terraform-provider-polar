@@ -112,6 +112,7 @@ resource "polar_product" "pro_with_benefits" {
 - `recurring_interval` (String) The billing interval for recurring products. Must be one of: `month`, `year`, `week`, `day`. Omit for one-time products. Changing this forces a new resource (the existing product is archived, not deleted).
 - `trial_interval` (String) The interval unit for the trial period. Must be `day`, `week`, `month`, or `year`. Only applicable to recurring products.
 - `trial_interval_count` (Number) The number of interval units for the trial period. Only applicable to recurring products.
+- `visibility` (String) Product visibility: `draft` is unpublished, `private` is hidden from the storefront but available through direct checkout, and `public` is listed. Changes update the existing product.
 
 ### Read-Only
 

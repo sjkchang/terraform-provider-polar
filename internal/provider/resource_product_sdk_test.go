@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/polarsource/polar-go/models/components"
 )
 
 func typesStringNull() types.String { return types.StringNull() }
@@ -210,5 +212,39 @@ func TestFreePriceRoundTrip(t *testing.T) {
 		if !got.AmountType.Equal(tc.want.AmountType) || !got.PriceAmount.Equal(tc.want.PriceAmount) {
 			t.Errorf("prior %s, API %s: got %s %s", tc.prior.AmountType, tc.api.PriceAmount, got.AmountType, got.PriceAmount)
 		}
+	}
+}
+
+func TestProductVisibilityRoundTrip(t *testing.T) {
+	for _, visibility := range []string{"public", "private", "draft"} {
+		t.Run(visibility, func(t *testing.T) {
+			model := ProductResourceModel{
+				Name:              types.StringValue("Subscription"),
+				RecurringInterval: types.StringValue("month"),
+				Visibility:        types.StringValue(visibility),
+			}
+			created, createDiags := buildProductCreateRequest(t.Context(), &model)
+			if createDiags.HasError() {
+				t.Fatal(createDiags)
+			}
+			if got := created.ProductCreateRecurring.Visibility; got == nil || string(*got) != visibility {
+				t.Fatalf("create visibility = %v, want %s", got, visibility)
+			}
+
+			updated, updateDiags := buildProductUpdateRequest(t.Context(), &model, nil)
+			if updateDiags.HasError() {
+				t.Fatal(updateDiags)
+			}
+			if got := updated.Visibility; got == nil || string(*got) != visibility {
+				t.Fatalf("update visibility = %v, want %s", got, visibility)
+			}
+
+			response := &components.Product{ID: "product-id", Name: "Subscription", Visibility: components.ProductVisibility(visibility)}
+			var readDiags diag.Diagnostics
+			mapProductResponseToState(t.Context(), response, &model, &readDiags)
+			if readDiags.HasError() || model.Visibility.ValueString() != visibility {
+				t.Fatalf("read visibility = %s, diagnostics = %v", model.Visibility.ValueString(), readDiags)
+			}
+		})
 	}
 }
